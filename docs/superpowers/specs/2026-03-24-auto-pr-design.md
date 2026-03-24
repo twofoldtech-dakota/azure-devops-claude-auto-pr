@@ -33,22 +33,31 @@ The Express server exposes a single `POST /webhook` endpoint.
 
 **Validation rules:**
 1. Event type is `workitem.updated` (from `eventType` field in payload)
-2. State change matches the configured trigger state — compare `resource.fields["System.State"]` to `TRIGGER_STATE`
-3. Work item type is one we handle — check `resource.fields["System.WorkItemType"]` against `WORK_ITEM_TYPES`
+2. State change matches the configured trigger state — compare `resource.fields["System.State"].newValue` to `TRIGGER_STATE`
+3. Work item type is one we handle — check `resource.revision.fields["System.WorkItemType"]` against `WORK_ITEM_TYPES`
 4. Work item isn't already being processed (dedup by work item ID from `resource.id`, in-memory set)
 
 **ADO webhook payload structure** (key paths for `workitem.updated`):
+- `resource.fields` contains **only changed fields** with `oldValue`/`newValue` structure
+- `resource.revision.fields` contains the full current field values as flat strings
 ```json
 {
   "eventType": "workitem.updated",
   "resource": {
     "id": 12345,
     "fields": {
-      "System.State": "Active",
-      "System.WorkItemType": "User Story",
-      "System.Title": "Add login button"
+      "System.State": {
+        "oldValue": "New",
+        "newValue": "Active"
+      }
     },
-    "revision": { ... }
+    "revision": {
+      "fields": {
+        "System.State": "Active",
+        "System.WorkItemType": "User Story",
+        "System.Title": "Add login button"
+      }
+    }
   }
 }
 ```
@@ -167,8 +176,7 @@ All configuration via environment variables.
 1. ADO Project Settings → Service Hooks → Create subscription
 2. Event: "Work item updated"
 3. Filter: state changes to configured trigger state
-4. Action: Web Hook → URL: `http://<ACI-IP>:3000/webhook`
-5. URL: `http://<ACI-IP>:3000/webhook?secret=<your-secret>`
+4. Action: Web Hook → URL: `http://<ACI-IP>:3000/webhook?secret=<your-secret>`
 
 ## Project Structure
 
