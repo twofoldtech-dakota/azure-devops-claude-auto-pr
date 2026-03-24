@@ -19,7 +19,7 @@ Work item moves to "Active" in Azure DevOps
 
 - [Node.js 20+](https://nodejs.org/)
 - [Docker](https://docs.docker.com/get-docker/) (for deployment)
-- An [Anthropic API key](https://console.anthropic.com/)
+- **Claude Code authentication** -- either an [Anthropic API key](https://console.anthropic.com/) or a Claude Pro/Max subscription (see [Authentication](#authentication) below)
 - An Azure DevOps [Personal Access Token (PAT)](https://learn.microsoft.com/en-us/azure/devops/organizations/accounts/use-personal-access-tokens-to-authenticate) with **Code (Read & Write)** and **Work Items (Read)** permissions
 
 ## Quick Start
@@ -59,7 +59,7 @@ TRIGGER_STATE=Active
 # A secret string to authenticate incoming webhooks
 WEBHOOK_SECRET=pick-a-random-string-here
 
-# Your Anthropic API key for Claude
+# Anthropic API key (optional if using Claude subscription -- see Authentication section)
 ANTHROPIC_API_KEY=sk-ant-...
 ```
 
@@ -118,17 +118,82 @@ Now when you move a User Story or Bug to the configured state, the service will 
 | `REPO_URL` | HTTPS clone URL of the target repository |
 | `TRIGGER_STATE` | Work item state that triggers processing |
 | `WEBHOOK_SECRET` | Shared secret for webhook authentication |
-| `ANTHROPIC_API_KEY` | Anthropic API key for Claude Code |
 
 ### Optional
 
 | Variable | Default | Description |
 |---|---|---|
+| `ANTHROPIC_API_KEY` | -- | Anthropic API key. Not needed if using Claude subscription auth. |
 | `PORT` | `3000` | Server listen port |
 | `WORK_ITEM_TYPES` | `User Story,Bug` | Comma-separated list of work item types to handle |
 | `CLAUDE_TIMEOUT_MS` | `600000` | Max time (ms) for Claude to work (default: 10 min) |
 | `BASE_BRANCH` | `main` | Branch to create feature branches from |
 | `LOG_LEVEL` | `info` | Log verbosity (`debug`, `info`, `warn`, `error`) |
+
+## Authentication
+
+Claude Code CLI supports two ways to authenticate. You can use either one.
+
+### Option 1: Anthropic API Key (pay per use)
+
+Set the `ANTHROPIC_API_KEY` environment variable. Claude Code will use the Anthropic API directly and you pay per token.
+
+```env
+ANTHROPIC_API_KEY=sk-ant-...
+```
+
+This is the simplest option -- just set the env var and it works.
+
+### Option 2: Claude Subscription (Pro/Max)
+
+If you have a Claude Pro or Max subscription, you can use that instead of an API key. Claude Code CLI is already installed in the Docker container, so you just need to log in.
+
+**For local development:**
+
+```bash
+# Log in interactively (opens browser)
+claude login
+```
+
+Once logged in, Claude Code stores your credentials locally. Just omit `ANTHROPIC_API_KEY` from your `.env` file and Claude Code will use your subscription.
+
+**For Docker deployment:**
+
+Since the Docker container can't open a browser, you need to pass your session credentials. After logging in locally, you can find your credentials and pass them as environment variables:
+
+```bash
+# After running 'claude login' locally, your auth is stored in ~/.claude/
+# You can mount it into the container:
+docker run -p 3000:3000 --env-file .env \
+  -v ~/.claude:/root/.claude:ro \
+  auto-pr
+```
+
+Or in `docker-compose.yml`:
+
+```yaml
+services:
+  auto-pr:
+    build: .
+    ports:
+      - "3000:3000"
+    env_file:
+      - .env
+    volumes:
+      - ~/.claude:/root/.claude:ro
+    restart: always
+```
+
+**For ACI deployment with subscription auth**, you would need to build a custom image that includes your Claude credentials, or use a volume mount from Azure File Share.
+
+### Which should I use?
+
+| | API Key | Subscription |
+|---|---|---|
+| **Setup** | Set one env var | Login + mount credentials |
+| **Billing** | Pay per token used | Included in your subscription |
+| **Docker** | Just works | Needs credential mount |
+| **Best for** | Production / teams | Personal use / cost savings |
 
 ## Branch Naming
 
@@ -211,7 +276,7 @@ az container create \
   --secure-environment-variables \
     ADO_PAT=<your-pat> \
     WEBHOOK_SECRET=<your-secret> \
-    ANTHROPIC_API_KEY=<your-key>
+    ANTHROPIC_API_KEY=<your-key>   # optional, omit if using subscription auth
 ```
 
 Use `--secure-environment-variables` for secrets so they don't appear in Azure portal or CLI output.

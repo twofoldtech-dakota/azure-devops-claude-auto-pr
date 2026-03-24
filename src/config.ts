@@ -5,7 +5,7 @@ export interface Config {
   repoUrl: string;
   triggerState: string;
   webhookSecret: string;
-  anthropicApiKey: string;
+  anthropicApiKey: string | undefined;
   port: number;
   workItemTypes: string[];
   claudeTimeoutMs: number;
@@ -28,7 +28,7 @@ export function loadConfig(): Config {
     repoUrl: requireEnv("REPO_URL"),
     triggerState: requireEnv("TRIGGER_STATE"),
     webhookSecret: requireEnv("WEBHOOK_SECRET"),
-    anthropicApiKey: requireEnv("ANTHROPIC_API_KEY"),
+    anthropicApiKey: process.env.ANTHROPIC_API_KEY,
     port: parseInt(process.env.PORT || "3000", 10),
     workItemTypes: (process.env.WORK_ITEM_TYPES || "User Story,Bug")
       .split(",")

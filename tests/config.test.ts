@@ -59,4 +59,12 @@ describe("loadConfig", () => {
     const config = loadConfig();
     expect(config.workItemTypes).toEqual(["Bug", "Task", "Epic"]);
   });
+
+  it("allows ANTHROPIC_API_KEY to be omitted", async () => {
+    setRequiredEnv();
+    delete process.env.ANTHROPIC_API_KEY;
+    const { loadConfig } = await import("../src/config.js");
+    const config = loadConfig();
+    expect(config.anthropicApiKey).toBeUndefined();
+  });
 });
