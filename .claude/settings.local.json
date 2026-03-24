@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git init:*)",
+      "WebFetch(domain:tobiasfenster.io)",
+      "WebFetch(domain:www.thelazyadministrator.com)",
+      "Bash(npm init:*)",
+      "Bash(npx vitest run:*)",
+      "Bash(xcopy:*)"
+    ]
+  }
+}
