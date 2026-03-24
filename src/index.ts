@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import express from "express";
 import { loadConfig } from "./config.js";
 import { validateWebhookEvent } from "./webhook.js";
@@ -9,16 +10,18 @@ const config = loadConfig();
 const queue = new JobQueue();
 const app = express();
 
-app.use(express.json());
+app.use(express.json({ limit: "1mb" }));
 
 app.get("/health", (_req, res) => {
   res.json({ status: "ok" });
 });
 
 app.post("/webhook", (req, res) => {
-  // Authenticate
+  // Authenticate using timing-safe comparison
   const secret = req.query.secret as string;
-  if (secret !== config.webhookSecret) {
+  const secretBuffer = Buffer.from(secret || "");
+  const expectedBuffer = Buffer.from(config.webhookSecret);
+  if (secretBuffer.length !== expectedBuffer.length || !timingSafeEqual(secretBuffer, expectedBuffer)) {
     logger.warn("Webhook received with invalid secret");
     res.status(401).json({ error: "Unauthorized" });
     return;
