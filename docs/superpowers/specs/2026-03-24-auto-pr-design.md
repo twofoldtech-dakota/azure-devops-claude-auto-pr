@@ -35,7 +35,7 @@ The Express server exposes a single `POST /webhook` endpoint.
 1. Event type is `workitem.updated` (from `eventType` field in payload)
 2. State change matches the configured trigger state — compare `resource.fields["System.State"].newValue` to `TRIGGER_STATE`
 3. Work item type is one we handle — check `resource.revision.fields["System.WorkItemType"]` against `WORK_ITEM_TYPES`
-4. Work item isn't already being processed (dedup by work item ID from `resource.id`, in-memory set)
+4. Work item isn't already being processed (dedup by work item ID from `resource.workItemId`, in-memory set)
 
 **ADO webhook payload structure** (key paths for `workitem.updated`):
 - `resource.fields` contains **only changed fields** with `oldValue`/`newValue` structure
@@ -44,7 +44,8 @@ The Express server exposes a single `POST /webhook` endpoint.
 {
   "eventType": "workitem.updated",
   "resource": {
-    "id": 12345,
+    "id": 1,
+    "workItemId": 12345,
     "fields": {
       "System.State": {
         "oldValue": "New",
@@ -80,7 +81,7 @@ The Express server exposes a single `POST /webhook` endpoint.
 ## Job Processing Pipeline
 
 ### Step 1: Fetch full work item details
-- Call ADO REST API: `GET /_apis/wit/workitems/{id}`
+- Call ADO REST API: `GET /_apis/wit/workitems/{workItemId}` (using `resource.workItemId` from the webhook payload)
 - Extract: title, description, acceptance criteria, repro steps (bugs), work item type, ID
 
 ### Step 2: Clone & branch
