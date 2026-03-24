@@ -32,10 +32,26 @@ ADO Work Item state change
 The Express server exposes a single `POST /webhook` endpoint.
 
 **Validation rules:**
-1. Event type is `workitem.updated`
-2. State change matches the configured trigger state (e.g., "Active")
-3. Work item type is one we handle (User Story or Bug, configurable)
-4. Work item isn't already being processed (dedup by work item ID, in-memory set)
+1. Event type is `workitem.updated` (from `eventType` field in payload)
+2. State change matches the configured trigger state — compare `resource.fields["System.State"]` to `TRIGGER_STATE`
+3. Work item type is one we handle — check `resource.fields["System.WorkItemType"]` against `WORK_ITEM_TYPES`
+4. Work item isn't already being processed (dedup by work item ID from `resource.id`, in-memory set)
+
+**ADO webhook payload structure** (key paths for `workitem.updated`):
+```json
+{
+  "eventType": "workitem.updated",
+  "resource": {
+    "id": 12345,
+    "fields": {
+      "System.State": "Active",
+      "System.WorkItemType": "User Story",
+      "System.Title": "Add login button"
+    },
+    "revision": { ... }
+  }
+}
+```
 
 **Async processing pattern:**
 - Returns `200 OK` immediately after validation (ADO has a 20-second webhook timeout)
@@ -43,8 +59,10 @@ The Express server exposes a single `POST /webhook` endpoint.
 - Invalid events also return `200` to prevent ADO retries
 
 **Authentication:**
-- Validates `X-Webhook-Secret` header against configured `WEBHOOK_SECRET`
-- Rejects unauthorized requests with `401`
+- ADO Service Hooks support basic auth (username/password) on the webhook URL
+- The webhook URL includes the secret as a query parameter: `http://<host>:3000/webhook?secret=<WEBHOOK_SECRET>`
+- The server validates the `secret` query parameter against the configured `WEBHOOK_SECRET`
+- Requests without a valid secret are rejected with `401`
 
 **Error handling:**
 - Failed jobs log the error with work item ID
@@ -59,6 +77,9 @@ The Express server exposes a single `POST /webhook` endpoint.
 ### Step 2: Clone & branch
 - Clone configured repo into temp directory (`os.tmpdir()` + unique suffix)
 - Git auth via PAT embedded in clone URL: `https://{PAT}@dev.azure.com/...`
+- Set local git config in the cloned repo:
+  - `git config user.name "Auto-PR Bot"`
+  - `git config user.email "auto-pr-bot@noreply.dev"`
 - Create and checkout branch: `feature/AB#<id>-<title-slug>`
 - Title slug: lowercase, special chars → hyphens, truncated to ~50 chars
 
@@ -81,7 +102,13 @@ The Express server exposes a single `POST /webhook` endpoint.
 - Capture stdout/stderr for logging
 - Timeout: configurable, default 10 minutes
 
+### Step 3.5: Verify commits
+- After Claude Code CLI completes, check if new commits exist on the branch (`git log BASE_BRANCH..HEAD --oneline`)
+- If Claude made file changes but did not commit, run `git add -A && git commit -m "AB#<id>: <title>"` as a fallback
+- If no file changes exist at all, log a warning with the work item ID and skip push — this is a no-op
+
 ### Step 4: Push
+- Only runs if Step 3.5 confirmed new commits exist
 - `git push origin feature/AB#<id>-<title-slug>`
 - Log branch name and work item ID on success
 
@@ -92,6 +119,7 @@ The Express server exposes a single `POST /webhook` endpoint.
 - Jobs run sequentially (one at a time)
 - New webhooks queue in memory (simple array + processing flag)
 - Prevents resource contention on the container
+- **Known limitation:** In-flight jobs and queued jobs are lost on container restart. This is an accepted trade-off for simplicity. ADO can re-trigger via another state change if needed.
 
 ## Configuration
 
@@ -132,7 +160,7 @@ All configuration via environment variables.
 - Single container group, one container
 - Exposed on port 3000 (public IP or internal via VNet)
 - Environment variables set via ACI config (secrets for PAT, API key, webhook secret)
-- Resources: 1 vCPU, 2 GB RAM
+- Resources: 2 vCPU, 4 GB RAM (Express server + git clone + Claude CLI subprocess)
 - Restart policy: `Always`
 
 ### ADO Service Hook Setup (manual, documented)
@@ -140,7 +168,7 @@ All configuration via environment variables.
 2. Event: "Work item updated"
 3. Filter: state changes to configured trigger state
 4. Action: Web Hook → URL: `http://<ACI-IP>:3000/webhook`
-5. HTTP headers: `X-Webhook-Secret: <your-secret>`
+5. URL: `http://<ACI-IP>:3000/webhook?secret=<your-secret>`
 
 ## Project Structure
 
